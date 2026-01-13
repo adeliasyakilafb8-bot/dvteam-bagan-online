@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DVTEAM HERI JUHAERI • MLM Bagan</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body class="role-member">
+  <!-- LOGIN -->
+  <div id="loginOverlay" class="overlay" style="display:none">
+    <div class="modal">
+      <div class="modal-title">Login</div>
+      <div class="modal-sub">DVTEAM HERI JUHAERI</div>
+
+      <div class="row">
+        <label>Jenis Login</label>
+        <select id="loginRole">
+          <option value="admin" selected>Admin</option>
+          <option value="member">Member (lihat bagan saja)</option>
+        </select>
+      </div>
+
+      <div id="adminLoginFields">
+        <div class="row">
+          <label>Username</label>
+          <input id="loginUser" placeholder="Username" autocomplete="username" />
+        </div>
+        <div class="row">
+          <label>Password</label>
+          <input id="loginPass" type="password" placeholder="Password" autocomplete="current-password" />
+        </div>
+      </div>
+
+      <div id="memberLoginFields" style="display:none">
+        <div class="row">
+          <label>Kode Member</label>
+          <input id="loginMemberCode" placeholder="Kode/ID Member" />
+        </div>
+        <div class="row">
+          <label>PIN Member</label>
+          <input id="loginMemberPin" type="password" placeholder="PIN (default: 4 digit terakhir kode)" />
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="btnLogin" class="btn btn-primary" type="button">Masuk</button>
+      </div>
+      <div id="loginErr" class="err"></div>
+
+      <div class="note">
+        Admin: input/edit/hapus. Member: view-only (FULL bagan).
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT -->
+  <div id="editOverlay" class="overlay">
+    <div class="modal modal-wide">
+      <div class="modal-title">Edit Member</div>
+      <div class="modal-sub" id="editSub">—</div>
+
+      <div class="grid2">
+        <div class="row">
+          <label>Kode/ID</label>
+          <input id="eCode" />
+        </div>
+        <div class="row">
+          <label>Nama</label>
+          <input id="eName" />
+        </div>
+        <div class="row">
+          <label>Tgl Join</label>
+          <input id="eJoin" type="date" />
+        </div>
+        <div class="row">
+          <label>Level</label>
+          <input id="eLevel" placeholder="opsional" />
+        </div>
+        <div class="row">
+          <label>PIN Member</label>
+          <input id="ePin" placeholder="default: 4 digit terakhir kode" />
+        </div>
+        <div class="row">
+          <label>Sponsor</label>
+          <input id="eSponsorInput" list="dlMembers" placeholder="ketik kode/nama..." />
+          <select id="eSponsor" style="display:none"></select>
+        </div>
+        <div class="row">
+          <label>Placement</label>
+          <input id="ePlacementInput" list="dlMembers" placeholder="ketik kode/nama..." />
+          <select id="ePlacement" style="display:none"></select>
+        </div>
+      </div>
+
+      <div class="row">
+        <label>Posisi saat edit</label>
+        <select id="ePolicy">
+          <option value="keep" selected>Jangan ubah posisi (aman)</option>
+          <option value="recalc">Hitung ulang posisi (ikut sponsor + aturan)</option>
+        </select>
+      </div>
+
+      <div class="row right">
+        <button id="btnEditCancel" class="btn" type="button">Batal</button>
+        <button id="btnEditSave" class="btn btn-primary" type="button">Simpan Perubahan</button>
+      </div>
+      <div class="note">
+        Jika hanya koreksi nama/level/PIN, pilih <b>Jangan ubah posisi</b>.
+      </div>
+    </div>
+  </div>
+
+  <!-- DELETE -->
+  <div id="delOverlay" class="overlay">
+    <div class="modal">
+      <div class="modal-title">Hapus Member</div>
+      <div class="modal-sub" id="delSub">—</div>
+
+      <div class="row">
+        <label>Mode hapus</label>
+        <select id="delMode">
+          <option value="block" selected>Tolak jika punya downline (aman)</option>
+          <option value="cascade">Hapus + semua downline (berbahaya)</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <label>Konfirmasi</label>
+        <input id="delConfirm" placeholder="ketik: HAPUS" />
+      </div>
+
+      <div class="row right">
+        <button id="btnDelCancel" class="btn" type="button">Batal</button>
+        <button id="btnDelDo" class="btn btn-danger" type="button">Hapus</button>
+      </div>
+
+      <div class="note">
+        Hapus cascade akan menghapus semua downline di bawahnya.
+      </div>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">DV</div>
+      <div>
+        <div class="title">DVTEAM HERI JUHAERI</div>
+        <div class="subtitle">Bagan Jaringan 5/6 Kaki • Admin + Member View-only • Bracket/Bus</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btnPrint" class="btn">Cetak</button>
+      <button id="btnPNG" class="btn">Export PNG</button>
+      <select id="pdfSize" class="btn">
+        <option value="a4" selected>PDF A4</option>
+        <option value="a3">PDF A3</option>
+      </select>
+      <button id="btnPDF" class="btn btn-primary">Export PDF</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel">
+      <section class="card">
+        <h2>Pengaturan</h2>
+        <div class="row">
+          <label>Jumlah kaki (B)</label>
+          <select id="branchFactor">
+            <option value="5">5</option>
+            <option value="6" selected>6</option>
+          </select>
+        </div>
+        <div class="row">
+          <label>Mode penempatan</label>
+          <select id="placementMode">
+            <option value="spillover_bfs" selected>Spillover otomatis (BFS)</option>
+            <option value="manual">Manual (pilih placement)</option>
+          </select>
+        </div>
+        <div class="row">
+          <label>Style garis</label>
+          <select id="linkStyle">
+            <option value="bus" selected>Bracket / Bus (rapi)</option>
+            <option value="curve">Kurva biasa</option>
+          </select>
+        </div>
+        <div class="row">
+          <label>Layout</label>
+          <select id="layoutDir">
+            <option value="LR" selected>Kiri → Kanan</option>
+            <option value="TB">Atas → Bawah</option>
+          </select>
+        </div>
+        <div class="row">
+          <label>Ukuran node</label>
+          <div class="inline">
+            <input id="nodeW" type="number" value="220" min="120" step="10" />
+            <span class="muted">x</span>
+            <input id="nodeH" type="number" value="36" min="30" step="2" />
+          </div>
+        </div>
+        <div class="row">
+          <label>Mode member</label>
+          <select id="memberViewMode">
+            <option value="full" selected>FULL (lihat semua)</option>
+            <option value="self">Downline sendiri saja</option>
+          </select>
+        </div>
+        <div class="row">
+          <label>Warna node</label>
+          <input id="themeNode" type="color" value="#111827" />
+        </div>
+        <div class="row">
+          <label>Warna teks</label>
+          <input id="themeText" type="color" value="#ffffff" />
+        </div>
+        <div class="row">
+          <label>Warna garis</label>
+          <input id="themeLink" type="color" value="#F59E0B" />
+        </div>
+
+        <div class="row">
+          <label>Spasi</label>
+          <div class="inline">
+            <input id="gapX" type="number" value="60" min="10" step="5" />
+            <span class="muted">/</span>
+            <input id="gapY" type="number" value="12" min="6" step="2" />
+          </div>
+        </div>
+        <div class="row">
+          <button id="btnRebuild" class="btn btn-secondary">Bangun Ulang Bagan</button>
+          <button id="btnReset" class="btn btn-danger">Reset Data</button>
+        </div>
+        <p class="hint">Tips: buat 1 member <b>ROOT</b> dulu (tanpa sponsor) lalu tambah downline pilih sponsor.</p>
+      </section>
+
+      <section class="card">
+        <h2>Tambah Member</h2>
+        <form id="memberForm">
+          <div class="row">
+            <label>Kode/ID</label>
+            <input id="mCode" placeholder="contoh: 817478" required />
+          </div>
+          <div class="row">
+            <label>Nama</label>
+            <input id="mName" placeholder="contoh: Jamal Muslim" required />
+          </div>
+          <div class="row">
+            <label>Tanggal Join</label>
+            <input id="mJoin" type="date" />
+          </div>
+          <div class="row">
+            <label>Level/Rank</label>
+            <input id="mLevel" placeholder="opsional" />
+          </div>
+          <div class="row">
+            <label>PIN Member</label>
+            <input id="mPin" placeholder="opsional (default: 4 digit terakhir kode)" />
+          </div>
+          <div class="row">
+            <label>Sponsor</label>
+            <input id="mSponsorInput" list="dlMembers" placeholder="ketik kode/nama..." />
+            <select id="mSponsor" style="display:none"></select>
+          </div>
+          <div class="row" id="placementRow">
+            <label>Placement</label>
+            <input id="mPlacementInput" list="dlMembers" placeholder="ketik kode/nama..." />
+            <select id="mPlacement" style="display:none"></select>
+          </div>
+          <div class="row">
+            <button type="submit" class="btn btn-primary">Simpan</button>
+          </div>
+          <div class="muted small">Jika spillover aktif, placement otomatis dicari dari sponsor.</div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Data</h2>
+        <div class="row">
+          <button id="btnExportJSON" class="btn">Export JSON</button>
+          <button id="btnExportXLSX" class="btn">Export Excel</button>
+          <label class="btn filebtn">
+            Import JSON
+            <input id="fileImport" type="file" accept="application/json" />
+          </label>
+        </div>
+        <div class="row">
+          <button id="btnExportCSV" class="btn">Export CSV</button>
+          <label class="btn filebtn">
+            Import CSV
+            <input id="fileImportCSV" type="file" accept=".csv,text/csv" />
+          </label>
+        </div>
+        <div class="row">
+          <button id="btnResetPIN" class="btn btn-secondary" type="button">Reset PIN Member</button>
+        </div>
+        <div class="row">
+          <label>Search</label>
+          <input id="searchBox" placeholder="ketik kode atau nama..." />
+        </div>
+        <div id="searchResults" class="search-results"></div>
+      </section>
+
+      <section class="card">
+        <h2>Daftar Member</h2>
+        <div class="row">
+          <label>Filter kode/nama</label>
+          <input id="tableFilter" placeholder="mis: 817 / jamal" />
+        </div>
+        <div class="row">
+          <label>Filter level</label>
+          <select id="levelFilter">
+            <option value="" selected>Semua</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table class="tbl" id="memberTable">
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Nama</th>
+                <th>Level</th>
+                <th>Sponsor</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="memberTbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </aside>
+
+    <section class="canvas-wrap">
+      <div class="canvas-toolbar">
+        <div class="muted">Drag geser • Scroll zoom • Klik node fokus subtree • Double click kosong kembali ROOT</div>
+        <div class="toolbar-right">
+          <button id="btnFit" class="btn btn-secondary">Fit</button>
+          <button id="btnBackRoot" class="btn btn-secondary">Ke ROOT</button>
+          <button id="btnLogout" class="btn">Logout</button>
+        </div>
+      </div>
+
+      <div id="baganArea" class="bagan-area">
+        <svg id="svg" width="100%" height="100%"></svg>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer muted small">
+    Data tersimpan di browser (localStorage). Backup aman: Export JSON.
+  </footer>
+
+  <datalist id="dlMembers"></datalist>
+  <script src="app.js"></script>
+</body>
+</html>
